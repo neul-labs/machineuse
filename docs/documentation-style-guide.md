@@ -4,7 +4,8 @@ This guide keeps the machineuse API, CLI, architecture, installation, and operat
 
 ## Choose the right document
 
-- Put user facing commands in `docs/cli.md` and HTTP details in `docs/api.md`.
+- For the published site, put commands in [the CLI reference](../documentation/docs/user-guide/cli-reference.md) and HTTP examples in [the API reference](../documentation/docs/user-guide/api-reference.md). Check the navigation in `documentation/mkdocs.yml` when adding a page.
+- Keep implementation notes in the developer references for the [CLI](cli.md) and [API](api.md).
 - Put design decisions and component boundaries in the architecture documents.
 - Put setup steps in `docs/installation.md` and contributor workflow in `docs/development.md`.
 - Link to the detailed document instead of repeating the same explanation.
