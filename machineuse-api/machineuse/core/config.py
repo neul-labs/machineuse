@@ -380,17 +380,21 @@ SINGLE_NODE_CONFIG = MachineUseConfig(
 
 CONTROL_PLANE_CONFIG = MachineUseConfig(
     deployment_mode=DeploymentMode.CONTROL_PLANE,
+    node_id="control-plane-1",
     storage=StorageConfig(
         backend=StorageBackend.POSTGRESQL,
+        connection_string="postgresql://machineuse:CHANGE_ME@localhost:5432/machineuse",
         distributed=True
     ),
     analytics=AnalyticsConfig(
-        backend=AnalyticsBackend.POSTGRESQL
+        backend=AnalyticsBackend.POSTGRESQL,
+        connection_string="postgresql://machineuse:CHANGE_ME@localhost:5432/machineuse"
     )
 )
 
 WORKER_NODE_CONFIG = MachineUseConfig(
     deployment_mode=DeploymentMode.WORKER_NODE,
+    node_id="worker-1",
     storage=StorageConfig(
         backend=StorageBackend.SQLITE,
         connection_string="sqlite:///data/worker.db"
