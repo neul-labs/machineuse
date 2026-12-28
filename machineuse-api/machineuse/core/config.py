@@ -5,10 +5,14 @@ import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional, Union
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 
 logger = logging.getLogger(__name__)
+
+
+class ConfigError(ValueError):
+    """A configuration file could not be loaded."""
 
 
 class DeploymentMode(Enum):
@@ -137,59 +141,61 @@ class MachineUseConfig:
 
     @classmethod
     def from_file(cls, config_path: Union[str, Path]) -> "MachineUseConfig":
-        """Load configuration from JSON file."""
+        """Load configuration from JSON file, raising ConfigError on invalid input."""
         config_path = Path(config_path)
-
-        if not config_path.exists():
-            logger.warning(f"Config file {config_path} not found, using defaults")
-            return cls()
-
         try:
-            with open(config_path, 'r') as f:
+            with config_path.open(encoding="utf-8") as f:
                 data = json.load(f)
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ConfigError(f"{config_path}: {exc}") from exc
 
-            # Convert nested dictionaries to dataclass instances
-            config = cls()
+        def check_fields(value, model, section):
+            if not isinstance(value, dict):
+                raise ConfigError(f"{config_path}: {section} must be a JSON object")
+            unknown = value.keys() - {item.name for item in fields(model)}
+            if unknown:
+                names = ", ".join(sorted(unknown))
+                raise ConfigError(f"{config_path}: unknown {section} field(s): {names}")
 
-            # Update top-level fields
-            for key, value in data.items():
-                if hasattr(config, key) and not isinstance(getattr(config, key), (StorageConfig, AnalyticsConfig, MessagingConfig, ContainerConfig, SchedulingConfig, MonitoringConfig, APIConfig)):
-                    setattr(config, key, value)
+        def parse_enum(enum_class, value, name):
+            try:
+                return enum_class(value)
+            except (ValueError, TypeError) as exc:
+                raise ConfigError(f"{config_path}: invalid value for {name}") from exc
 
-            # Handle enum conversions and update nested configurations
-            if 'deployment_mode' in data:
-                config.deployment_mode = DeploymentMode(data['deployment_mode'])
+        check_fields(data, cls, "configuration")
+        config = cls()
+        sections = {
+            "storage": StorageConfig,
+            "analytics": AnalyticsConfig,
+            "messaging": MessagingConfig,
+            "containers": ContainerConfig,
+            "scheduling": SchedulingConfig,
+            "monitoring": MonitoringConfig,
+            "api": APIConfig,
+        }
+        for key, value in data.items():
+            if key in sections:
+                model = sections[key]
+                check_fields(value, model, key)
+                section_data = value.copy()
+                if key == "storage" and "backend" in section_data:
+                    section_data["backend"] = parse_enum(
+                        StorageBackend, section_data["backend"], "storage.backend"
+                    )
+                if key == "analytics" and "backend" in section_data:
+                    section_data["backend"] = parse_enum(
+                        AnalyticsBackend, section_data["backend"], "analytics.backend"
+                    )
+                setattr(config, key, model(**section_data))
+            elif key == "deployment_mode":
+                config.deployment_mode = parse_enum(DeploymentMode, value, key)
+            else:
+                setattr(config, key, value)
 
-            if 'storage' in data:
-                storage_data = data['storage'].copy()
-                if 'backend' in storage_data:
-                    storage_data['backend'] = StorageBackend(storage_data['backend'])
-                config.storage = StorageConfig(**storage_data)
-
-            if 'analytics' in data:
-                analytics_data = data['analytics'].copy()
-                if 'backend' in analytics_data:
-                    analytics_data['backend'] = AnalyticsBackend(analytics_data['backend'])
-                config.analytics = AnalyticsConfig(**analytics_data)
-
-            if 'messaging' in data:
-                config.messaging = MessagingConfig(**data['messaging'])
-            if 'containers' in data:
-                config.containers = ContainerConfig(**data['containers'])
-            if 'scheduling' in data:
-                config.scheduling = SchedulingConfig(**data['scheduling'])
-            if 'monitoring' in data:
-                config.monitoring = MonitoringConfig(**data['monitoring'])
-            if 'api' in data:
-                config.api = APIConfig(**data['api'])
-
-            config.config_file = str(config_path)
-            logger.info(f"Loaded configuration from {config_path}")
-            return config
-
-        except Exception as e:
-            logger.error(f"Failed to load config from {config_path}: {e}")
-            return cls()
+        config.config_file = str(config_path)
+        logger.info(f"Loaded configuration from {config_path}")
+        return config
 
     @classmethod
     def from_env(cls) -> "MachineUseConfig":
