@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
+from ..core.config import MessagingConfig, SchedulingConfig
 from ..core.storage.base import DistributedStorageProvider, NodeData
 
 logger = logging.getLogger(__name__)
@@ -12,9 +13,24 @@ logger = logging.getLogger(__name__)
 class LoadBalancer:
     """Intelligent load balancer for container placement."""
 
-    def __init__(self, storage_provider: DistributedStorageProvider):
+    def __init__(
+        self,
+        storage_provider: DistributedStorageProvider,
+        scheduling: Optional[SchedulingConfig] = None,
+        worker_timeout: Optional[int] = None,
+    ):
         self.storage_provider = storage_provider
-        self.weights = {"cpu": 0.3, "memory": 0.4, "disk": 0.2, "network": 0.1}
+        scheduling = scheduling if scheduling is not None else SchedulingConfig()
+        self.weights = {
+            "cpu": scheduling.cpu_weight,
+            "memory": scheduling.memory_weight,
+            "disk": scheduling.disk_weight,
+            "network": scheduling.network_weight,
+        }
+        self.rebalance_threshold = scheduling.rebalance_threshold
+        self.worker_timeout = (
+            worker_timeout if worker_timeout is not None else MessagingConfig().worker_timeout
+        )
 
     async def select_best_node(
         self, requirements: Dict[str, Any], excluded_nodes: Optional[List[str]] = None
@@ -116,9 +132,9 @@ class LoadBalancer:
 
             for node_id, data in node_loads.items():
                 utilization = data["load"]["utilization"]
-                if utilization > avg_utilization + 20:  # 20% above average
+                if utilization > avg_utilization + self.rebalance_threshold:
                     overloaded_nodes.append((node_id, data))
-                elif utilization < avg_utilization - 20:  # 20% below average
+                elif utilization < avg_utilization - self.rebalance_threshold:
                     underloaded_nodes.append((node_id, data))
 
             # Generate migration suggestions
@@ -192,8 +208,8 @@ class LoadBalancer:
         if not node.last_heartbeat:
             return False
 
-        # Consider node responsive if heartbeat is within 2 minutes
-        cutoff = datetime.now() - timedelta(minutes=2)
+        # Consider node responsive within the configured heartbeat timeout.
+        cutoff = datetime.now() - timedelta(seconds=self.worker_timeout)
         return node.last_heartbeat > cutoff
 
     async def _calculate_node_score(self, node: NodeData, requirements: Dict[str, Any]) -> float:

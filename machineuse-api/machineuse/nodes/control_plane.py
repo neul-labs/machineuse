@@ -5,6 +5,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
+from ..core.config import SchedulingConfig
 from ..core.messaging import (
     HealthCheckProtocol,
     InstanceLifecycleProtocol,
@@ -31,6 +32,7 @@ class ControlPlaneNode:
         pub_address: str = "tcp://*:5001",
         storage_config: Optional[Dict[str, Any]] = None,
         heartbeat_timeout: int = 120,
+        scheduling: Optional[SchedulingConfig] = None,
     ):
         self.node_id = node_id
         self.bind_address = bind_address
@@ -40,6 +42,7 @@ class ControlPlaneNode:
             "connection_string": "postgresql://localhost/machineuse",
         }
         self.heartbeat_timeout = heartbeat_timeout
+        self.scheduling = scheduling
 
         # Components
         self.messaging_client: Optional[MessagingClient] = None
@@ -88,7 +91,9 @@ class ControlPlaneNode:
         self._setup_protocols()
 
         # Initialize services
-        self.load_balancer = LoadBalancer(self.storage_provider)
+        self.load_balancer = LoadBalancer(
+            self.storage_provider, scheduling=self.scheduling, worker_timeout=self.heartbeat_timeout
+        )
         self.scheduler = InstanceScheduler(self.storage_provider, self.load_balancer)
         self.metrics_aggregator = MetricsAggregator(self.analytics_provider)
 
