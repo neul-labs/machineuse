@@ -212,13 +212,18 @@ class LoadBalancer:
             disk_score = 100 - node_load.get("disk_percent", 50)
             instance_score = 100 - node_load.get("utilization", 50)
 
-            # Apply weights
+            # Normalise the resource score before applying affinity.
+            instance_weight = 0.3
+            total_weight = (
+                self.weights["cpu"] + self.weights["memory"]
+                + self.weights["disk"] + instance_weight
+            )
             weighted_score = (
                 cpu_score * self.weights["cpu"]
                 + memory_score * self.weights["memory"]
                 + disk_score * self.weights["disk"]
-                + instance_score * 0.3  # Instance utilization
-            )
+                + instance_score * instance_weight
+            ) / total_weight
 
             # Apply affinity bonuses
             affinity_bonus = self._calculate_affinity_bonus(node, requirements)
@@ -228,8 +233,8 @@ class LoadBalancer:
 
             final_score = weighted_score + affinity_bonus - overload_penalty
 
-            # Ensure score is between 0 and 100
-            return max(0.0, min(100.0, final_score))
+            # Affinity may raise a score above 100; do not erase preferences.
+            return max(0.0, final_score)
 
         except Exception as e:
             logger.error(f"Failed to calculate score for node {node.node_id}: {e}")
