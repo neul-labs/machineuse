@@ -141,6 +141,26 @@ task_result = await queue_manager.queue_instance_creation(request)  # < 1 second
 
 ## 🛠 Deployment Configuration
 
+### Optional dependency
+
+The legacy queue integration requires the separate FastQueue package providing
+`fastqueue.Client`, `fastqueue.Worker` and `fastqueue.tasks.models`.
+It is not part of the default Machineuse installation. The queue integration
+tests skip when that module is absent; non-queue tests remain enabled.
+
+The FastQueue distribution is not available from the configured public Python
+package index by that name. Once you have obtained the compatible distribution
+from the FastQueue maintainer, install its wheel into the Machineuse environment:
+
+```bash
+cd machineuse-api
+poetry run python -m pip install /path/to/fastqueue.whl
+poetry run pytest tests/test_queue_integration.py
+```
+
+A Poetry extra should be added when the supported package source/version is
+confirmed, so the default locked installation remains reproducible.
+
 ### **Environment Variables**
 ```bash
 # Queue system configuration

@@ -6,6 +6,8 @@ import tempfile
 from unittest.mock import AsyncMock, MagicMock, patch
 from pathlib import Path
 
+pytest.importorskip("fastqueue", reason="Optional FastQueue integration is not installed")
+
 from machineuse.queue.manager import QueueManager
 from machineuse.queue.tasks import (
     create_instance_task, revive_instance_task, create_snapshot_task,
